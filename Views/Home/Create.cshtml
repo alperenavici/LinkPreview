@@ -1,0 +1,110 @@
+﻿@model LinkP.Models.PostCreateViewModel
+@{
+    ViewData["Title"] = "Yeni Gönderi Oluştur";
+}
+
+<h2>Yeni Gönderi Oluştur</h2>
+<hr />
+<div class="row">
+    <div class="col-md-6">
+        <form asp-action="Create">
+            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+            <div class="form-group mb-3">
+                <label asp-for="Content" class="control-label">İçerik</label>
+                <textarea asp-for="Content" class="form-control" rows="4"></textarea>
+                <span asp-validation-for="Content" class="text-danger"></span>
+            </div>
+
+            <div class="form-group mb-3">
+                <label for="url-input">Bir Link Yapıştır</label>
+                <input type="text" id="url-input" class="form-control" placeholder="https://..." />
+            </div>
+
+            <!-- Önizleme burada gösterilecek -->
+            <div id="link-preview-container" style="display:none; margin-top: 15px;"></div>
+
+            <!-- Kaydetmek için gizli alanlar -->
+            <input type="hidden" asp-for="PreviewUrl" />
+            <input type="hidden" asp-for="PreviewTitle" />
+            <input type="hidden" asp-for="PreviewDescription" />
+            <input type="hidden" asp-for="PreviewImageUrl" />
+
+            <div class="form-group">
+                <input type="submit" value="Yayınla" class="btn btn-primary" />
+                <a asp-action="Index" class="btn btn-secondary">İptal</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    @{
+        await Html.RenderPartialAsync("_ValidationScriptsPartial");
+    }
+    <script>
+        $(document).ready(function () {
+            let debounceTimer;
+
+            $('#url-input').on('paste keyup', function () {
+                clearTimeout(debounceTimer);
+                const url = $(this).val();
+
+                if (url.startsWith('http')) {
+                    debounceTimer = setTimeout(() => fetchPreview(url), 750);
+                } else {
+                    $('#link-preview-container').hide().html('');
+                    clearHiddenFields();
+                }
+            });
+
+            function fetchPreview(url) {
+                const previewContainer = $('#link-preview-container');
+                previewContainer.show().html('<p>Önizleme yükleniyor...</p>');
+
+                $.ajax({
+                    url: '@Url.Action("FetchLinkPreview", "Home")',
+                    type: 'POST',
+                    data: {
+                        __RequestVerificationToken: $('input[name="__RequestVerificationToken"]').val(),
+                        url: url
+                    },
+                    success: function (response) {
+                        if (response.isSuccess) {
+                            const hostname = response.siteName || new URL(response.url).hostname;
+                            const previewHtml = `
+                                <div class="link-preview-card" style="border: 1px solid #ddd; border-radius: 8px; overflow: hidden;">
+                                    ${response.imageUrl ? `<img src="${response.imageUrl}" style="width:100%;" />` : ''}
+                                    <div style="padding: 15px;">
+                                        <h5 style="margin: 0 0 5px 0; font-weight: bold;">${response.title || 'Başlık Bulunamadı'}</h5>
+                                        <p style="margin: 0 0 10px 0; color: #555; font-size: 14px;">${response.description || ''}</p>
+                                        <small style="color: #888;">${hostname}</small>
+                                    </div>
+                                </div>`;
+                            previewContainer.html(previewHtml);
+
+                            $('#PreviewUrl').val(response.url);
+                            $('#PreviewTitle').val(response.title);
+                            $('#PreviewDescription').val(response.description);
+                            $('#PreviewImageUrl').val(response.imageUrl);
+                        } else {
+                            previewContainer.html(`<p class="text-danger">Hata: ${response.errorMessage}</p>`);
+                            clearHiddenFields();
+                        }
+                    },
+                    error: function () {
+                        previewContainer.html('<p class="text-danger">Sunucuya ulaşılamadı.</p>');
+                        clearHiddenFields();
+                    }
+                });
+            }
+
+            function clearHiddenFields() {
+                $('#PreviewUrl').val('');
+                $('#PreviewTitle').val('');
+                $('#PreviewDescription').val('');
+                $('#PreviewImageUrl').val('');
+            }
+        });
+    </script>
+}
